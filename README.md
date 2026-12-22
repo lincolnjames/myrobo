@@ -117,6 +117,10 @@ Invoke-RestMethod -Method Post -Headers @{'X-Robo-Request'='1'} http://localhost
 ./gradlew bootRun --args='--robo.config.require-approval=false'
 ```
 
+## 배포 준비
+
+PR마다 GitHub Actions가 테스트와 컨테이너 이미지 빌드를 확인한다. 이미지·환경변수·접속 범위 규칙은 [docs/deployment.md](docs/deployment.md).
+
 ## 규칙과 정답을 바꾸는 순서
 
 리밸런싱 규칙을 바꿀 때는 Java를 먼저 고치지 않는다.
