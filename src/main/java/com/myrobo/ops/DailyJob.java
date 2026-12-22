@@ -4,12 +4,14 @@ import com.myrobo.collector.CollectorTypes.CollectResult;
 import com.myrobo.ops.JobRuns.Status;
 import com.myrobo.plan.PlanViews.CreateResult;
 import com.myrobo.plan.PlanViews.Outcome;
+import com.myrobo.valuation.Drawdown;
 import com.myrobo.valuation.ValuationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -46,6 +48,7 @@ public class DailyJob {
     private final Notifier notifier;
     private final Settings settings;
     private final Heartbeat heartbeat;
+    private final Consumer<Drawdown.Alert> onDrawdownAlert;
 
     /** 한 번의 실행 동안만 쓰는 상태 (run()이 synchronized라 겹치지 않는다). */
     private String pendingNotice;
@@ -54,7 +57,8 @@ public class DailyJob {
 
     public DailyJob(Supplier<CollectResult> collect, Supplier<ValuationService.Outcome> valuate,
                     Supplier<CreateResult> createPlan, JobRuns jobRuns, Notifier notifier, Settings settings,
-                    Heartbeat heartbeat) {
+                    Heartbeat heartbeat, Consumer<Drawdown.Alert> onDrawdownAlert) {
+        this.onDrawdownAlert = onDrawdownAlert;
         this.collect = collect;
         this.valuate = valuate;
         this.createPlan = createPlan;
@@ -117,6 +121,8 @@ public class DailyJob {
                 log.info("일별 평가: {} - {}", o.status(), o.detail());
             }
             o.alert().map(NotificationMessages::drawdown).ifPresent(this::notify);
+            // 한도(LIMIT)에 닿으면 비상 정지를 자동으로 켠다 (LimitStop). 알림을 먼저 보낸 뒤에 호출한다
+            o.alert().ifPresent(onDrawdownAlert);
             return o.status().name();
         } catch (RuntimeException e) {
             log.error("일별 평가 중단", e);

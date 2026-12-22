@@ -63,4 +63,10 @@ public class StopConfiguration {
     StopService stopService(EmergencyStop stop, StopService.UnsentPlans plans, Notifier notifier) {
         return new StopService(stop, plans, notifier);
     }
+
+    /** 낙폭이 한도에 올라서는 순간 비상 정지를 자동으로 켠다 (매일 평가 뒤 DailyJob이 호출). */
+    @Bean
+    LimitStop limitStop(StopService stop, Notifier notifier) {
+        return new LimitStop(stop, notifier);
+    }
 }
