@@ -31,6 +31,7 @@ import static com.myrobo.broker.BrokerFixtures.plan;
 import static com.myrobo.broker.BrokerFixtures.plan4;
 import static com.myrobo.broker.BrokerFixtures.reserveOk;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 주문안 → 예약주문 전송: 한 번만, 매도 먼저, 현금이 모자라면 매도 → 다음 거래일 매수, 실패하면 취소하고 멈춤. */
@@ -47,6 +48,7 @@ class OrderDispatcherTest {
         final MemoryStore store = new MemoryStore(clock);
         final RecordingNotifier notifier = new RecordingNotifier();
         PlanView open = plan4();
+        boolean stopped;
         OrderDispatcher dispatcher;
 
         Fixture buyable(String... usd) {
@@ -73,7 +75,7 @@ class OrderDispatcherTest {
                     return new MarketCalendar(Set.of());
                 }
             };
-            dispatcher = new OrderDispatcher(mode, () -> c, store, src, notifier, limits(), clock);
+            dispatcher = new OrderDispatcher(mode, () -> c, store, src, notifier, limits(), clock, () -> stopped);
             return dispatcher;
         }
 
@@ -101,6 +103,56 @@ class OrderDispatcherTest {
         f.open = null;
 
         assertEquals(Outcome.NO_PLAN, f.dispatcher(Mode.PAPER).tick());
+    }
+
+    @Test
+    void emergencyStopSendsNothingAndWarnsOnce() {
+        var f = new Fixture();
+        f.stopped = true;
+        OrderDispatcher d = f.dispatcher(Mode.PAPER);
+
+        assertEquals(Outcome.STOPPED, d.tick());
+        assertEquals(Outcome.STOPPED, d.tick());
+
+        assertTrue(f.kis.sent.isEmpty() && f.store.dispatches.isEmpty());
+        assertEquals(1, f.notifier.messages.size());
+        assertTrue(f.notifier.messages.get(0).contains("비상 정지"));
+    }
+
+    @Test
+    void emergencyStopBlocksTheDryRunToo() {
+        var f = new Fixture();
+        f.stopped = true;
+
+        assertEquals(Outcome.STOPPED, f.dispatcher(Mode.DRY_RUN).tick());
+
+        assertTrue(f.kis.sent.isEmpty() && f.store.dispatches.isEmpty());
+    }
+
+    @Test
+    void stayingQuietWhenStoppedWithNoOpenPlan() {
+        var f = new Fixture();
+        f.open = null;
+        f.stopped = true;
+
+        assertEquals(Outcome.NO_PLAN, f.dispatcher(Mode.PAPER).tick());
+
+        assertTrue(f.notifier.messages.isEmpty());
+    }
+
+    @Test
+    void proceedsAgainOnceTheStopIsLifted() {
+        var f = new Fixture();
+        f.stopped = true;
+        OrderDispatcher d = f.dispatcher(Mode.DRY_RUN);
+        assertEquals(Outcome.STOPPED, d.tick());
+        assertTrue(f.store.dispatches.isEmpty());
+
+        f.stopped = false;
+
+        // 정지가 풀리면 평소처럼 동작한다 (드라이런은 주문을 보내지 않고 기록만 남긴다)
+        assertEquals(Outcome.DRY_RUN, d.tick());
+        assertFalse(f.store.dispatches.isEmpty());
     }
 
     @Test

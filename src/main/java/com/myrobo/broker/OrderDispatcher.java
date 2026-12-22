@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -47,7 +48,9 @@ public final class OrderDispatcher {
     private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
 
     public enum Outcome {
-        OFF, NO_PLAN, ALREADY, WAITING, BLOCKED, DRY_RUN, SUBMITTED, SELLS_SUBMITTED, WAITING_FUNDS, FAILED, RETRY_LATER
+        OFF, NO_PLAN, ALREADY, WAITING, BLOCKED, DRY_RUN, SUBMITTED, SELLS_SUBMITTED, WAITING_FUNDS, FAILED, RETRY_LATER,
+        /** 비상 정지 중이라 아무것도 보내지 않았다 */
+        STOPPED
     }
 
     /** 미완료 주문안과 휴장일 달력. */
@@ -64,11 +67,15 @@ public final class OrderDispatcher {
     private final Notifier notifier;
     private final OrderPlanner.Limits limits;
     private final Clock clock;
+    private final BooleanSupplier stopped;
     private final Set<String> warned = new HashSet<>();
 
-    /** @param mode null이면 꺼짐 */
+    /**
+     * @param mode    null이면 꺼짐
+     * @param stopped 비상 정지 중이면 true. 켜져 있으면 모드와 상관없이(드라이런 포함) 아무것도 보내지 않는다
+     */
     public OrderDispatcher(Mode mode, Supplier<KisClient> kis, DispatchStore store, PlanSource plans, Notifier notifier,
-                           OrderPlanner.Limits limits, Clock clock) {
+                           OrderPlanner.Limits limits, Clock clock, BooleanSupplier stopped) {
         this.mode = mode;
         this.kis = kis;
         this.store = store;
@@ -76,6 +83,7 @@ public final class OrderDispatcher {
         this.notifier = notifier;
         this.limits = limits;
         this.clock = clock;
+        this.stopped = stopped;
     }
 
     public synchronized Outcome tick() {
@@ -87,6 +95,9 @@ public final class OrderDispatcher {
             return Outcome.NO_PLAN;
         }
         PlanView p = open.get();
+        if (stopped.getAsBoolean()) {
+            return warnOnce("stopped:" + p.id(), p, Outcome.STOPPED, DispatchMessages.stopped(p));
+        }
         List<Attempt> attempts = store.attempts(p.id(), mode);
         Optional<Attempt> sellStep = attempts.stream().filter(a -> a.phase() == Phase.SELL).findFirst();
         boolean done = attempts.stream().anyMatch(a -> a.phase() != Phase.SELL)

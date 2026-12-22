@@ -33,6 +33,7 @@
 | `web` | REST 컨트롤러, 로컬 전용 보호 필터 | 있음 |
 | `ops` | 매일 08:00 작업 `DailyJob`(수집 → 주문안 → 알림), 10분마다 `Ticker`(따라잡기·주기 작업), 텔레그램 알림 `Notifier`, 배치 기록 job_run, 수동 실행 | 있음 |
 | `broker` | 한국투자증권 예약주문 전송: `KisClient`(요청 형식), `OrderPlanner`·`ReservationWindow`(순수), `OrderDispatcher` | 조립만 |
+| `stop` | 비상 정지 스위치(이슈 #14): `EmergencyStop`(순수, fail-closed)·`StopService`(알림·재개 시 미전송 주문안 만료). `POST /internal/emergency-stop`(+`/resume`)·`GET /api/emergency-stop`, 손쉬운 조작은 `tools/emergency-stop.ps1` | 조립만 |
 | `backtest` | 일봉 백테스트(이슈 #10): `BacktestEngine`(다음 날 수정 시가 체결)·`Metrics`·전략(`CoreRulesStrategy`는 운영 `PlanDecider`→`RebalancePlanner` 재사용, `FixedWeightStrategy`는 단순 보유·월간 리밸런싱). `GET /api/backtest`(읽기 전용, 달러 기준) | 엔진은 없음, `BacktestService`·`JdbcPriceHistory`만 |
 
 ## 지켜야 할 규칙
@@ -45,6 +46,7 @@
 - **금액은 BigDecimal / numeric.** float·double 금지. 주수는 long/bigint
 - **안전 검증은 엔진 결과를 믿지 않고 입력에서 다시 계산한다.** 하나라도 어기면 주문안 전체 폐기(REJECTED). 일부만 실행하는 경로를 만들지 않는다
 - **주문안 상태**: DRAFT → SENT(검증 통과) / REJECTED(실패). SENT → DONE(체결 입력) / EXPIRED(3거래일 경과). 상태 전이는 `PlanRepository.transition(id, from, to)`로만
+- **비상 정지**: 켜져 있으면 `OrderDispatcher`가 모드와 상관없이 증권사로 아무것도 보내지 않는다(주문안 계산·알림·수집·체결 반영은 계속). **상태를 읽지 못하면 정지로 본다(fail-closed)**. 이유 필수, 기록은 `emergency_stop`(V8)에 추가만, 자동 재개 없음. 재개하면 정지 전에 만든 미전송 SENT 주문안은 EXPIRED로 만료(만료에 실패하면 재개 안 함). `ROBO_EMERGENCY_STOP=true`는 API로 풀 수 없다. 이 흐름을 우회하는 전송 경로를 만들지 않는다
 - **미완료 주문안은 계좌당 하나, 하루 한 건**: 계좌 advisory lock + 부분 유니크 인덱스 + idempotency_key. 이 장치들을 우회하지 않는다
 - **비밀값은 환경변수로만.** 저장소가 public이다. 키·비밀번호를 파일·로그·커밋에 넣지 않는다
 - **DB는 `robo` 스키마 + 모든 테이블 RLS.** 마이그레이션은 이미 적용된 파일(V1~V3)을 고치지 않고 다음 번호(V4…)로 추가한다.
@@ -161,7 +163,7 @@
 
 ### 다음
 - 미체결 줄을 유효기한 안에서 다시 예약 (체결 반영이 생겼으니 이제 가능)
-- 실전 전: 수수료 출처(체결내역에 없음), 현금 대조(실전 달러 예수금), 한도를 robo-config.yml(승인 대상)로, 코어 증권사 KIS로 변경 승인(삼성 때문에 빠진 SGOV·VGIT 재검토), 비상 정지, 소액부터
+- 실전 전: 수수료 출처(체결내역에 없음), 현금 대조(실전 달러 예수금), 한도를 robo-config.yml(승인 대상)로, 코어 증권사 KIS로 변경 승인(삼성 때문에 빠진 SGOV·VGIT 재검토), 소액부터 (비상 정지는 구현됨, 이슈 #14)
 
 **사용자가 할 일** (계좌 개설 전이면 먼저):
 1. 한국투자증권 계좌 개설 (비대면) + **해외주식 거래 신청·환전 설정** (계좌만으로는 미국 주식 거래가 안 되는 경우가 많음)

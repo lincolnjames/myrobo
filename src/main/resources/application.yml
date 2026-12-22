@@ -24,6 +24,8 @@ robo:
     catch-up-after: "08:10"       # 이 시각(KST) 이후에만. 정규 실행(08:00)과 겹치지 않게
     catch-up-delay-seconds: 60    # 기동 후 이만큼 기다렸다가 첫 확인
     check-interval-seconds: 600   # 그 뒤 이 간격으로 확인 (PC가 절전에서 깨어나면 다음 확인 때 따라잡음)
+  emergency-stop:
+    forced: ${ROBO_EMERGENCY_STOP:false}   # true면 기동부터 비상 정지(증권사로 새 주문을 보내지 않음). API로는 풀 수 없고 환경변수를 지우고 다시 켜야 함
   broker:
     # 증권사 전송: off(기본) | dry-run(조회까지만, 보낼 내용 기록·알림) | paper(모의투자 예약주문 실제 접수)
     # 운영 DB에서는 off로 둔다. 모의 시험은 시험용 DB로 띄운 앱에서만

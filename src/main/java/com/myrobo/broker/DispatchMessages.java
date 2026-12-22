@@ -16,6 +16,11 @@ final class DispatchMessages {
     private DispatchMessages() {
     }
 
+    static String stopped(PlanView p) {
+        return TAG + "[주의] 비상 정지 중이라 주문안 #" + p.id() + "을 증권사로 보내지 않았어요. "
+                + "정지를 풀면 이 주문안은 만료되고 새로 계산해요.";
+    }
+
     static String dryRun(PlanView p, List<Order> orders, Phase phase) {
         StringBuilder sb = new StringBuilder(TAG).append("드라이런: 주문안 #").append(p.id())
                 .append("을 이렇게 예약주문할 예정이에요 (실제로 보내지 않음)\n");

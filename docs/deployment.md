@@ -40,6 +40,7 @@ docker run --rm -p 127.0.0.1:8080:8080 --env-file .\myrobo.env myrobo
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | 선택 | 알림 |
 | `HEALTHCHECK_URL`, `HEALTHCHECK_BACKUP_URL` | 선택 | healthchecks.io 완료 신호 |
 | `ROBO_BROKER_MODE` | 선택 | `off`(기본) / `dry-run` / `paper`. 운영 DB에서는 `off` |
+| `ROBO_EMERGENCY_STOP` | 선택 | `true`면 기동부터 비상 정지(증권사로 새 주문을 보내지 않음). API로는 풀 수 없고 환경변수를 지우고 다시 켜야 함 |
 | `KIS_APP_KEY`, `KIS_APP_SECRET`, `KIS_ACCOUNT`, `KIS_MODE` | 선택 | 한국투자증권(모의투자만 지원) |
 | `ROBO_CONFIG_PATH` | 선택 | 규칙 파일 경로(기본 `config/robo-config.yml`) |
 | `BACKUP_DIR` | 선택 | 주간 백업 zip 위치 |
