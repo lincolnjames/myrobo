@@ -17,6 +17,7 @@
 - 화면: http://localhost:8080 (127.0.0.1에만 바인딩)
 - 수동 수집: `Invoke-RestMethod -Method Post -Headers @{'X-Robo-Request'='1'} http://localhost:8080/internal/jobs/collect`
 - 콘솔 한글이 깨지면 `chcp 65001`
+- CI(`.github/workflows/ci.yml`): PR·main 푸시마다 `gradlew test` + 이미지 빌드. 컨테이너·환경변수·접속 범위 규칙은 [docs/deployment.md](docs/deployment.md)
 - 스택: Java 17(사용자 JDK는 26이라 Gradle 9.4.1 필요), Spring Boot 4.1, Supabase Postgres 17(Session pooler), Flyway
 
 ## 패키지
