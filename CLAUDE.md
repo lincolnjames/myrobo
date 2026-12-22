@@ -32,6 +32,7 @@
 | `web` | REST 컨트롤러, 로컬 전용 보호 필터 | 있음 |
 | `ops` | 매일 08:00 작업 `DailyJob`(수집 → 주문안 → 알림), 10분마다 `Ticker`(따라잡기·주기 작업), 텔레그램 알림 `Notifier`, 배치 기록 job_run, 수동 실행 | 있음 |
 | `broker` | 한국투자증권 예약주문 전송: `KisClient`(요청 형식), `OrderPlanner`·`ReservationWindow`(순수), `OrderDispatcher` | 조립만 |
+| `backtest` | 일봉 백테스트(이슈 #10): `BacktestEngine`(다음 날 수정 시가 체결)·`Metrics`·전략(`CoreRulesStrategy`는 운영 `PlanDecider`→`RebalancePlanner` 재사용, `FixedWeightStrategy`는 단순 보유·월간 리밸런싱). `GET /api/backtest`(읽기 전용, 달러 기준) | 엔진은 없음, `BacktestService`·`JdbcPriceHistory`만 |
 
 ## 지켜야 할 규칙
 
