@@ -3,6 +3,7 @@ package com.myrobo.ops;
 import com.myrobo.collector.CollectorJob;
 import com.myrobo.collector.CollectorProperties;
 import com.myrobo.plan.PlanService;
+import com.myrobo.stop.LimitStop;
 import com.myrobo.valuation.ValuationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,9 +64,10 @@ public class OpsConfiguration {
     @Bean
     DailyJob dailyJob(CollectorJob collector, ValuationService valuations, PlanService plans, JobRuns jobRuns,
                       Notifier notifier, @Qualifier("dailyHeartbeat") Heartbeat heartbeat,
-                      CollectorProperties collectorProps, @Value("${robo.daily.auto-plan:true}") boolean autoPlan) {
+                      CollectorProperties collectorProps, @Value("${robo.daily.auto-plan:true}") boolean autoPlan,
+                      LimitStop limitStop) {
         return new DailyJob(collector::run, valuations::run, plans::create, jobRuns, notifier,
-                new DailyJob.Settings(collectorProps.enabled(), autoPlan), heartbeat);
+                new DailyJob.Settings(collectorProps.enabled(), autoPlan), heartbeat, limitStop);
     }
 
     @Bean

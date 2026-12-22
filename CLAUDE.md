@@ -46,7 +46,7 @@
 - **금액은 BigDecimal / numeric.** float·double 금지. 주수는 long/bigint
 - **안전 검증은 엔진 결과를 믿지 않고 입력에서 다시 계산한다.** 하나라도 어기면 주문안 전체 폐기(REJECTED). 일부만 실행하는 경로를 만들지 않는다
 - **주문안 상태**: DRAFT → SENT(검증 통과) / REJECTED(실패). SENT → DONE(체결 입력) / EXPIRED(3거래일 경과). 상태 전이는 `PlanRepository.transition(id, from, to)`로만
-- **비상 정지**: 켜져 있으면 `OrderDispatcher`가 모드와 상관없이 증권사로 아무것도 보내지 않는다(주문안 계산·알림·수집·체결 반영은 계속). **상태를 읽지 못하면 정지로 본다(fail-closed)**. 이유 필수, 기록은 `emergency_stop`(V8)에 추가만, 자동 재개 없음. 재개하면 정지 전에 만든 미전송 SENT 주문안은 EXPIRED로 만료(만료에 실패하면 재개 안 함). `ROBO_EMERGENCY_STOP=true`는 API로 풀 수 없다. 이 흐름을 우회하는 전송 경로를 만들지 않는다
+- **비상 정지**: 켜져 있으면 `OrderDispatcher`가 모드와 상관없이 증권사로 아무것도 보내지 않는다(주문안 계산·알림·수집·체결 반영은 계속). **상태를 읽지 못하면 정지로 본다(fail-closed)**. 이유 필수, 기록은 `emergency_stop`(V8)에 추가만, 자동 재개 없음. 재개하면 정지 전에 만든 미전송 SENT 주문안은 EXPIRED로 만료(만료에 실패하면 재개 안 함). `ROBO_EMERGENCY_STOP=true`는 API로 풀 수 없다. 매일 평가에서 낙폭 경보가 **LIMIT 단계로 올라서는 순간**(UP) `LimitStop`이 자동으로 정지한다(이유 "낙폭 한도 도달 (자동)", 이미 정지 중이면 무동작, 재개는 사람이). 이 흐름을 우회하는 전송 경로를 만들지 않는다
 - **미완료 주문안은 계좌당 하나, 하루 한 건**: 계좌 advisory lock + 부분 유니크 인덱스 + idempotency_key. 이 장치들을 우회하지 않는다
 - **비밀값은 환경변수로만.** 저장소가 public이다. 키·비밀번호를 파일·로그·커밋에 넣지 않는다
 - **DB는 `robo` 스키마 + 모든 테이블 RLS.** 마이그레이션은 이미 적용된 파일(V1~V3)을 고치지 않고 다음 번호(V4…)로 추가한다.

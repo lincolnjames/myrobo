@@ -64,6 +64,7 @@ class DailyJobTest {
                 null, Optional.empty());
         RuntimeException valuationFails;
         int valuations;
+        final List<Drawdown.Alert> hooked = new ArrayList<>();
 
         final JobRuns jobRuns = new JobRuns(null) {
             @Override public long start(String job) { calls.add("start " + job); return nextId++; }
@@ -88,7 +89,7 @@ class DailyJobTest {
                     () -> { calls.add("collect"); if (collectFails != null) { throw collectFails; } return collect; },
                     () -> { valuations++; if (valuationFails != null) { throw valuationFails; } return valuation; },
                     () -> { calls.add("plan"); if (planFails != null) { throw planFails; } return plan; },
-                    jobRuns, notifier, new DailyJob.Settings(true, autoPlan), heartbeat);
+                    jobRuns, notifier, new DailyJob.Settings(true, autoPlan), heartbeat, hooked::add);
         }
     }
 
@@ -190,7 +191,7 @@ class DailyJobTest {
     void scheduledRunDoesNothingWhenCollectionIsDisabled() {
         var f = new Fakes();
         var off = new DailyJob(() -> { f.calls.add("collect"); return f.collect; }, () -> f.valuation, () -> f.plan,
-                f.jobRuns, f.notifier, new DailyJob.Settings(false, true), f.heartbeat);
+                f.jobRuns, f.notifier, new DailyJob.Settings(false, true), f.heartbeat, a -> { });
 
         off.scheduled();
 
@@ -236,6 +237,28 @@ class DailyJobTest {
         assertTrue(f.sent.get(0).contains("낙폭 경보"), f.sent.get(0));
         assertTrue(f.sent.get(0).contains("16.20%"), f.sent.get(0));
         assertEquals(List.of("ok"), f.pings); // 경보는 정상 동작이라 완료 신호는 성공
+    }
+
+    @Test
+    void theDrawdownAlertIsHandedToTheAutoStopHook() {
+        var f = new Fakes();
+        var level = new Drawdown.Level(3, new BigDecimal("25"), Drawdown.LIMIT);
+        var alert = new Drawdown.Alert(Drawdown.Alert.Kind.UP, level, new BigDecimal("25.4"), LocalDate.of(2026, 11, 3));
+        f.valuation = new ValuationService.Outcome(ValuationService.Status.RECORDED, "낙폭 25.4%", null,
+                Optional.of(alert));
+
+        f.job().run();
+
+        assertEquals(List.of(alert), f.hooked);
+    }
+
+    @Test
+    void noAlertMeansTheHookIsNotCalled() {
+        var f = new Fakes();
+
+        f.job().run();
+
+        assertTrue(f.hooked.isEmpty());
     }
 
     @Test
