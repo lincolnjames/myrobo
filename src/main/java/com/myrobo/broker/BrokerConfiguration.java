@@ -11,6 +11,7 @@ import com.myrobo.plan.PlanService;
 import com.myrobo.plan.PlanViews.ExecutionResult;
 import com.myrobo.plan.PlanViews.ExecutionStatus;
 import com.myrobo.plan.PlanViews.PlanView;
+import com.myrobo.stop.EmergencyStop;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -61,9 +62,10 @@ public class BrokerConfiguration {
 
     @Bean
     OrderDispatcher orderDispatcher(Broker b, BrokerProperties p, JdbcClient jdbc, PlanService plans,
-                                    PlanRepository repo, Notifier notifier, Clock clock) {
+                                    PlanRepository repo, Notifier notifier, Clock clock, EmergencyStop stop) {
         return new OrderDispatcher(b.mode(), b.kis(), new JdbcDispatchStore(jdbc), planSource(plans, repo), notifier,
-                new OrderPlanner.Limits(p.limitBufferPct(), p.maxOrderUsd(), p.maxDailyUsd(), exchanges(p)), clock);
+                new OrderPlanner.Limits(p.limitBufferPct(), p.maxOrderUsd(), p.maxDailyUsd(), exchanges(p)), clock,
+                stop::isStopped);
     }
 
     @Bean
