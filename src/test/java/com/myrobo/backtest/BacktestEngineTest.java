@@ -177,6 +177,113 @@ class BacktestEngineTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void 결정일에는_그날까지의_종가_기록만_받는다() {
+        List<Bar> aaa = series("2024-01-02", "100", "101", "102", "103");
+        List<String> windows = new ArrayList<>();
+        Strategy s = Strategy.of("hist", ctx -> {
+            windows.add(ctx.history().closes("AAA", 3).stream().map(BigDecimal::toPlainString)
+                    .collect(java.util.stream.Collectors.joining(",")));
+            return List.of();
+        });
+
+        BacktestEngine.run(s, Map.of("AAA", aaa), d("1000"), aaa.get(0).date(), aaa.get(3).date());
+
+        assertThat(windows).containsExactly("100", "100,101", "100,101,102", "101,102,103");
+    }
+
+    @Test
+    void 워밍업_동안은_전략이_과거로만_보고_시뮬레이션은_그_뒤부터_시작한다() {
+        List<Bar> aaa = series("2024-01-02", "100", "101", "102", "103", "104", "105");
+        List<String> firstWindow = new ArrayList<>();
+        List<LocalDate> decided = new ArrayList<>();
+        Strategy s = Strategy.of("warm", ctx -> {
+            decided.add(ctx.date());
+            if (firstWindow.isEmpty()) {
+                ctx.history().closes("AAA", 3).forEach(v -> firstWindow.add(v.toPlainString()));
+            }
+            return List.of();
+        });
+
+        Result r = BacktestEngine.run(s, Map.of("AAA", aaa), d("1000"), aaa.get(0).date(), aaa.get(5).date(),
+                new BacktestEngine.Options(2, BigDecimal.ZERO));
+
+        assertThat(decided.get(0)).isEqualTo(aaa.get(2).date());
+        assertThat(firstWindow).containsExactly("100", "101", "102");
+        assertThat(r.curve()).hasSize(4);
+        assertThat(r.curve().get(0).date()).isEqualTo(aaa.get(2).date());
+    }
+
+    @Test
+    void 시작일이_워밍업이_끝난_날보다_늦으면_시작일부터_돈다() {
+        List<Bar> aaa = series("2024-01-02", "100", "101", "102", "103", "104", "105");
+
+        Result r = BacktestEngine.run(Strategy.of("noop", ctx -> List.of()), Map.of("AAA", aaa), d("1000"),
+                aaa.get(4).date(), aaa.get(5).date(), new BacktestEngine.Options(2, BigDecimal.ZERO));
+
+        assertThat(r.curve().get(0).date()).isEqualTo(aaa.get(4).date());
+    }
+
+    @Test
+    void 워밍업이_기록보다_길면_거부한다() {
+        List<Bar> aaa = series("2024-01-02", "100", "101", "102");
+
+        assertThatThrownBy(() -> BacktestEngine.run(Strategy.of("noop", ctx -> List.of()), Map.of("AAA", aaa),
+                d("1000"), aaa.get(0).date(), aaa.get(2).date(), new BacktestEngine.Options(10, BigDecimal.ZERO)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 워밍업_뒤_첫날도_월과_주의_첫_거래일로_알려_준다() {
+        List<Bar> aaa = series("2024-01-02", "100", "100", "100", "100", "100");
+        List<String> flags = new ArrayList<>();
+        Strategy s = Strategy.of("flags", ctx -> {
+            flags.add(flag(ctx));
+            return List.of();
+        });
+
+        BacktestEngine.run(s, Map.of("AAA", aaa), d("1000"), aaa.get(0).date(), aaa.get(4).date(),
+                new BacktestEngine.Options(2, BigDecimal.ZERO));
+
+        assertThat(flags.get(0)).isEqualTo("월O주O");
+    }
+
+    @Test
+    void 거래_비용은_매수와_매도_금액에_비율로_붙는다() {
+        List<Bar> aaa = series("2024-01-02", "100", "100", "100", "100");
+        Strategy s = Strategy.of("round-trip", ctx -> {
+            if (ctx.date().equals(aaa.get(0).date())) {
+                return List.of(buy("AAA", 10));
+            }
+            return ctx.date().equals(aaa.get(1).date()) ? List.of(sell("AAA", 10)) : List.of();
+        });
+
+        Result r = BacktestEngine.run(s, Map.of("AAA", aaa), d("10000"), aaa.get(0).date(), aaa.get(3).date(),
+                new BacktestEngine.Options(0, d("0.001")));
+
+        // 둘째 날 매수: 1000 + 비용 1 → 현금 8999, 평가액 9999. 셋째 날 매도: 1000 − 비용 1 → 현금 9998
+        assertThat(r.curve().get(1).equityUsd()).isEqualByComparingTo("9999");
+        assertThat(r.curve().get(2).equityUsd()).isEqualByComparingTo("9998");
+    }
+
+    @Test
+    void 비용까지_고려해_살_수_있는_만큼만_산다() {
+        List<Bar> aaa = series("2024-01-02", "100", "100", "100");
+        Strategy s = Strategy.of("exact", ctx -> ctx.date().equals(aaa.get(0).date()) ? List.of(buy("AAA", 10)) : List.of());
+
+        Result r = BacktestEngine.run(s, Map.of("AAA", aaa), d("1000"), aaa.get(0).date(), aaa.get(2).date(),
+                new BacktestEngine.Options(0, d("0.001")));
+
+        // 10주는 1001이 필요해 현금 1000으로는 9주만
+        assertThat(r.trades().get(0).qty()).isEqualTo(9);
+    }
+
+    @Test
+    void 비용_비율이_범위를_벗어나면_거부한다() {
+        assertThatThrownBy(() -> new BacktestEngine.Options(0, d("-0.001"))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new BacktestEngine.Options(-1, BigDecimal.ZERO)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static String flag(DayContext ctx) {
         return "월" + (ctx.firstTradingDayOfMonth() ? "O" : "X") + "주" + (ctx.firstTradingDayOfWeek() ? "O" : "X");
     }

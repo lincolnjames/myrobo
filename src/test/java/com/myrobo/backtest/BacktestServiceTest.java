@@ -26,7 +26,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BacktestServiceTest {
 
-    private static final int DAYS = 120;
+    /** 워밍업(이동평균 200일·모멘텀 252일+1)보다 길어야 시뮬레이션이 돈다. */
+    private static final int DAYS = 400;
+    private static final int WARMUP = 253;
     private static final Map<String, String> BASE = Map.of("VTI", "250", "SCHR", "25", "GLDM", "60", "BIL", "91");
 
     private static LoadedConfig config;
@@ -64,13 +66,45 @@ class BacktestServiceTest {
 
         assertThat(history.requested).hasSize(1);
         assertThat(history.requested.get(0)).isEqualTo(config.config().whitelist());
-        assertThat(view.results()).extracting(Summary::name).containsExactly("현재 규칙", "단순 보유", "월간 리밸런싱");
+        assertThat(view.results()).extracting(Summary::name).containsExactly("현재 규칙", "단순 보유", "월간 리밸런싱",
+                "추세 필터", "모멘텀 로테이션", "현재 규칙 + 추세 필터");
         assertThat(view.results()).allSatisfy(r -> {
-            assertThat(r.curve()).hasSize(DAYS);
-            assertThat(r.metrics().tradingDays()).isEqualTo(DAYS);
+            assertThat(r.curve()).hasSize(DAYS - WARMUP);
+            assertThat(r.metrics().tradingDays()).isEqualTo(DAYS - WARMUP);
         });
-        assertThat(view.from()).isEqualTo(LocalDate.parse("2024-01-02"));
+        assertThat(view.warmupDays()).isEqualTo(WARMUP);
+        assertThat(view.feeRate()).isEqualByComparingTo("0.001");
+        assertThat(view.from()).isEqualTo(firstSimulationDay());
         assertThat(view.initialCashUsd()).isEqualByComparingTo("10000");
+    }
+
+    /** 워밍업이 끝난 뒤 첫 거래일: 가짜 일봉의 253번째(0부터) 거래일. */
+    private static LocalDate firstSimulationDay() {
+        return series("2024-01-02", java.util.Collections.nCopies(DAYS, "1").toArray(String[]::new))
+                .get(WARMUP).date();
+    }
+
+    @Test
+    void 모든_전략이_같은_날_시작하고_앞뒤_구간_지표를_함께_준다() {
+        View view = new BacktestService(new FakeHistory(), config).run(null, null, null);
+
+        assertThat(view.results()).allSatisfy(r -> {
+            assertThat(r.curve().get(0).date()).isEqualTo(view.from());
+            assertThat(r.firstHalf().tradingDays()).isPositive();
+            assertThat(r.secondHalf().tradingDays()).isPositive();
+            // 앞 구간의 마지막 날이 뒤 구간의 첫날 (경계 하루를 공유)
+            assertThat(r.firstHalf().tradingDays() + r.secondHalf().tradingDays()).isEqualTo(DAYS - WARMUP + 1);
+        });
+    }
+
+    @Test
+    void 추세_필터와_모멘텀도_오르는_시장에서는_실제로_투자한다() {
+        View view = new BacktestService(new FakeHistory(), config).run(null, null, null);
+
+        assertThat(view.results().subList(3, 6)).allSatisfy(r -> {
+            assertThat(r.metrics().tradeCount()).isPositive();
+            assertThat(r.metrics().totalReturnPct().signum()).isPositive();
+        });
     }
 
     @Test
@@ -95,7 +129,7 @@ class BacktestServiceTest {
 
     @Test
     void 시작일을_정하면_그날부터_돈다() {
-        LocalDate from = LocalDate.parse("2024-03-01");
+        LocalDate from = LocalDate.parse("2025-03-03"); // 워밍업이 끝난 뒤의 날
 
         View view = new BacktestService(new FakeHistory(), config).run(from, null, d("5000"));
 

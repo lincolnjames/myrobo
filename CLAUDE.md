@@ -34,7 +34,7 @@
 | `ops` | 매일 08:00 작업 `DailyJob`(수집 → 주문안 → 알림), 10분마다 `Ticker`(따라잡기·주기 작업), 텔레그램 알림 `Notifier`, 배치 기록 job_run, 수동 실행 | 있음 |
 | `broker` | 한국투자증권 예약주문 전송: `KisClient`(요청 형식), `OrderPlanner`·`ReservationWindow`(순수), `OrderDispatcher` | 조립만 |
 | `stop` | 비상 정지 스위치(이슈 #14): `EmergencyStop`(순수, fail-closed)·`StopService`(알림·재개 시 미전송 주문안 만료). `POST /internal/emergency-stop`(+`/resume`)·`GET /api/emergency-stop`, 손쉬운 조작은 `tools/emergency-stop.ps1` | 조립만 |
-| `backtest` | 일봉 백테스트(이슈 #10): `BacktestEngine`(다음 날 수정 시가 체결)·`Metrics`·전략(`CoreRulesStrategy`는 운영 `PlanDecider`→`RebalancePlanner` 재사용, `FixedWeightStrategy`는 단순 보유·월간 리밸런싱). `GET /api/backtest`(읽기 전용, 달러 기준) | 엔진은 없음, `BacktestService`·`JdbcPriceHistory`만 |
+| `backtest` | 일봉 백테스트(이슈 #10): `BacktestEngine`(다음 날 수정 시가 체결)·`Metrics`·전략(`CoreRulesStrategy`는 운영 `PlanDecider`→`RebalancePlanner` 재사용, `FixedWeightStrategy`는 단순 보유·월간 리밸런싱, 실험 전략 `TrendFilterStrategy`·`MomentumRotationStrategy`·`TrendCoreStrategy`는 이슈 #18). 엔진은 워밍업·거래 비용(0.1%)·종가 기록(`History`, 미래 없음)을 지원하고, 모든 전략이 같은 날 시작한다. 파라미터는 설정값(`satellite.trendFilter`) 또는 고정값이며 **결과를 보고 바꾸지 않는다**. 채택 기준: 단순 보유보다 샤프·최대 낙폭이 둘 다 낫고 앞·뒤 구간 모두에서 그럴 때만. `GET /api/backtest`(읽기 전용, 달러 기준) | 엔진은 없음, `BacktestService`·`JdbcPriceHistory`만 |
 
 ## 지켜야 할 규칙
 
